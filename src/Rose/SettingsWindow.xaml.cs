@@ -15,6 +15,7 @@ public partial class SettingsWindow : Window
     public SettingsWindow()
     {
         InitializeComponent();
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height - 24); // small screens
         Fill();
         Closed += (_, _) => { if (_recording) _app.RegisterShortcut(); };
         Deactivated += (_, _) => StopRecording();

@@ -26,6 +26,7 @@ static partial class Live
         _out = a[1];
         Directory.CreateDirectory(_out);
         if (a[0] == "ui") return Ui(a[2], a.Length > 3 ? double.Parse(a[3]) : 60);
+        if (a[0] == "pictures") return Pictures(a[2], double.Parse(a[3]), a[4], a[5], a[6]);
         if (a[0] == "tour") return TourRun(a[2], a.Length > 3 ? double.Parse(a[3]) : 60, a.Length > 4 ? a[4] : "light");
         var finder = new Finder();
         using var site = new Site();

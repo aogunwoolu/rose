@@ -58,6 +58,7 @@ function New-AppBitmap([int]$Size) {
     $state = $g.Save()
     # One pixel in from the edge, so the rounded corners stay smooth.
     $g.SetClip((New-Object System.Drawing.RectangleF ([float]$inset), ([float]$inset), ([float]($s - 2 * $inset)), ([float]($s - 2 * $inset))))
+    $g.SetClip($tile, 'Intersect') # and never past the rounded corners
     $u = $s / 100
     $g.TranslateTransform([float](38 * $u), [float](60 * $u)); $g.RotateTransform(28); $g.ScaleTransform([float](1.6 * $u), [float](1.6 * $u)); $g.TranslateTransform(-50, -48)
     $p = New-Object System.Drawing.Drawing2D.GraphicsPath
