@@ -13,8 +13,9 @@ using Rose;
 // "where" doesn't use the mouse or the keyboard. "ui" does: it waits until nobody has touched the PC for a while and stops when somebody does.
 // Usage: Rose.Live where <output folder>
 //        Rose.Live ui <output folder> <Rose.exe> [idle seconds]
+//        Rose.Live tour <output folder> <Rose.exe> [idle seconds] [light|dark]
 
-static class Live
+static partial class Live
 {
     static string _out = "";
     static int _pass, _fail;
@@ -25,6 +26,7 @@ static class Live
         _out = a[1];
         Directory.CreateDirectory(_out);
         if (a[0] == "ui") return Ui(a[2], a.Length > 3 ? double.Parse(a[3]) : 60);
+        if (a[0] == "tour") return TourRun(a[2], a.Length > 3 ? double.Parse(a[3]) : 60, a.Length > 4 ? a[4] : "light");
         var finder = new Finder();
         using var site = new Site();
         foreach (var (name, exe) in new[] { ("chrome", @"C:\Program Files\Google\Chrome\Application\chrome.exe"), ("edge", @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe") })
@@ -43,7 +45,7 @@ static class Live
     {
         for (var waited = Stopwatch.StartNew(); Idle() < idle; Thread.Sleep(500)) if (waited.Elapsed.TotalMinutes > 9) { Say("SKIPPED: the PC was in use"); return 2; }
         var data = Path.Combine(_out, "data"); if (Directory.Exists(data)) Directory.Delete(data, true); Directory.CreateDirectory(data);
-        File.WriteAllText(Path.Combine(data, "settings.json"), "{\"Shortcut\":\"Ctrl+Alt+F10\"}");
+        File.WriteAllText(Path.Combine(data, "settings.json"), "{\"Shortcut\":\"Ctrl+Alt+F10\",\"TourDone\":true}");
         GetCursorPos(out var home);
         using var site = new Site();
         var chrome = Process.Start(new ProcessStartInfo(@"C:\Program Files\Google\Chrome\Application\chrome.exe", $"--user-data-dir=\"{Path.Combine(_out, "ui-chrome")}\" --no-first-run --no-default-browser-check --disable-sync --start-maximized --new-window {site.Url}oak-table") { UseShellExecute = false });

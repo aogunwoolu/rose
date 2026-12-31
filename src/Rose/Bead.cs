@@ -40,7 +40,7 @@ public sealed class Bead : Window
         ShowInTaskbar = false; ShowActivated = false; Topmost = true; Focusable = false;
         Width = Wide + Shadow; Height = 640;
         _number = new Button { Style = (Style)FindResource("Bare"), FontWeight = FontWeights.SemiBold, FontSize = 13, Focusable = false };
-        _number.Click += (_, _) => { if (_count == 0) _app.NewHere(); else Fan(true); };
+        _number.Click += (_, _) => { if (_count == 0) { _app.Tell(Tour.Did.Touched); _app.NewHere(); } else Fan(true); };
         var inside = new Grid { Children = { _list, _number } };
         // Rounded where the bead is rounded, and square against the edge of the screen.
         inside.SizeChanged += (_, e) => inside.Clip = new RectangleGeometry(new Rect(_app.Settings.OnRight ? 0 : -10, 0, e.NewSize.Width + 10, e.NewSize.Height), 7, 7);
@@ -190,7 +190,7 @@ public sealed class Bead : Window
         if (!open && _keep) return;
         if (open == _open) return;
         _open = open;
-        if (open) _ = _app.LookNow(); // some pages change their address without changing their title
+        if (open) { _ = _app.LookNow(); _app.Tell(Tour.Did.Touched); } // some pages change their address without changing their title
         else if (_rung.Count > 0) { _rung.Clear(); Refresh(); }
         Shape();
     }

@@ -19,6 +19,8 @@ public sealed class Settings
     public int ClearAfterDays { get; set; } = 7;
     public string Shortcut { get; set; } = "Ctrl+Alt+N";
     public bool StartWithWindows { get; set; }
+    /// <summary>Whether the short tour has been finished or skipped.</summary>
+    public bool TourDone { get; set; }
     /// <summary>Leave the notes out of screen shares, screenshots and recordings.</summary>
     public bool HideFromSharing { get; set; }
 

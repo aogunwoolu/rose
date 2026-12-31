@@ -6,7 +6,10 @@
         WindowStartupLocation="CenterScreen" Background="{DynamicResource Paper}">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="24,14,24,28">
-            <TextBlock Text="Settings" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
+            <Grid>
+                <TextBlock Text="Settings" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
+                <Button Style="{StaticResource Quiet}" Content="Show me how it works" HorizontalAlignment="Right" VerticalAlignment="Center" Click="Tour_Click" />
+            </Grid>
 
             <TextBlock Style="{StaticResource SectionLabel}" Text="On the screen" />
             <Border Style="{StaticResource Group}"><StackPanel>

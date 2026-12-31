@@ -66,7 +66,7 @@ public partial class App : Application
         if (firstRun)
         {
             Settings.Save();
-            if (!Store.Notes.Any()) Store.Add(new Note { Text = "This note shows everywhere\nTick the circle when you're done with it. Notes you add in an app or on a web page only show there.", Clear = ClearRule.At(DateTime.Now.AddDays(7)) });
+            
         }
         Palette.Apply(Resources);
         SystemEvents.UserPreferenceChanged += (_, _) => Dispatcher.BeginInvoke(() => { Palette.Apply(Resources); UpdateTray(); });
@@ -111,7 +111,8 @@ public partial class App : Application
         Refresh();
         Bead.Place();
         _ = LookNow();
-        if (firstRun || !e.Args.Contains("--background")) Panel.Open(null);
+        if (!Settings.TourDone) StartTour();
+        else if (!e.Args.Contains("--background")) Panel.Open(null);
     }
 
     private bool OpenStore()
@@ -214,6 +215,7 @@ public partial class App : Application
         Here = here;
         Bead.Place();
         if (moved) Refresh();
+        if (moved && here.Places.Count > 0) Tell(Tour.Did.Moved);
     }
 
     public List<Note> Mine => Store.Notes.Where(n => !n.PutAway && Here.Has(n.Pin)).ToList();
@@ -248,7 +250,7 @@ public partial class App : Application
     /// <summary>A site is only contacted once there's a note on it.</summary>
     public void FetchIcon(Note n) { if (Here.Url is { } url && Here.Has(n.Pin) && n.Pin != Here.Everywhere) _ = Icons.FetchAsync(url); }
 
-    public void Done(Note n) { Panel.SaveNow(); Store.Clear(n); Refresh(); }
+    public void Done(Note n) { Panel.SaveNow(); Store.Clear(n); Refresh(); Tell(Tour.Did.Ticked); }
 
     public void Opened(Note n)
     {
@@ -305,6 +307,21 @@ public partial class App : Application
         catch (Exception ex) { Log(ex); }
     }
 
+    // The tour
+
+    private Tour? _tour;
+    public event Action<Tour.Did>? DidThat;
+    public void Tell(Tour.Did what) => DidThat?.Invoke(what);
+
+    public void StartTour()
+    {
+        if (Panel.IsOpen) Panel.Close2();
+        _tour?.Close();
+        _tour = new Tour();
+        _tour.Closed += (_, _) => _tour = null;
+        _tour.Show();
+    }
+
     // Settings, tray and quitting
 
     public void RegisterShortcut()
@@ -315,7 +332,7 @@ public partial class App : Application
 
     public void SuspendShortcut() => Native.UnregisterHotKey(_messages!.Handle, HotkeyId);
 
-    public void SaveSettings() { Settings.Save(); Bead.Place(); Bead.Protect(); Panel.Protect(); Refresh(); }
+    public void SaveSettings() { Settings.Save(); Bead.Place(); _tour?.Place(); Bead.Protect(); Panel.Protect(); Refresh(); }
 
     public void OpenSettings()
     {

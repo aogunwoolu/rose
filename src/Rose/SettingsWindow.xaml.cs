@@ -57,6 +57,8 @@ public partial class SettingsWindow : Window
         _app.SaveSettings();
     }
 
+    private void Tour_Click(object sender, RoutedEventArgs e) { Close(); _app.StartTour(); }
+
     private void OpenFolder_Click(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { _app.Settings.Notes } });
 
     private void ChangeFolder_Click(object sender, RoutedEventArgs e)
