@@ -67,6 +67,8 @@ public class TitleTests
     [InlineData("Oak table - Personal - Microsoft\u200B Edge", "Oak table")]
     [InlineData("Oak table and 3 more pages - Personal - Microsoft\u200B Edge", "Oak table")]
     [InlineData("Tables - Oak - Google Chrome", "Tables - Oak")]
+    [InlineData("Oak table — Zen Browser", "Oak table")]
+    [InlineData("Oak table — Mozilla Firefox", "Oak table")]
     public void Finds_the_page(string title, string page) => Assert.Equal(page, Titles.PageIn(title));
 
     [Theory]
@@ -74,6 +76,7 @@ public class TitleTests
     [InlineData("Page - Google Chrome", "Page - Google Chrome (Guest)", true)]
     [InlineData("Page - Google Chrome", "Page - Google Chrome (Inkognito)", true)]
     [InlineData("Page - [InPrivate] - Microsoft Edge", "", true)]
+    [InlineData("Page — Zen Browser Private Browsing", "", true)]
     [InlineData("Page - Google Chrome", "Page - Google Chrome", false)]
     [InlineData("Page - Google Chrome", "Page - Google Chrome - Work", false)]
     [InlineData("Prices (2026) - Google Chrome", "Prices (2026) - Google Chrome", false)]

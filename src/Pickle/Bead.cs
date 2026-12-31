@@ -31,6 +31,7 @@ public sealed class Bead : Window
     private int _count = -1;
     private Point? _grab;
     private double _tall;
+    private (int, int, int, int) _spot;
 
     public Bead()
     {
@@ -80,8 +81,11 @@ public sealed class Bead : Window
         var (_, work, scale) = Native.ScreenOf(_app.Window);
         int w = (int)Math.Round(Width * scale), t = (int)Math.Round(Height * scale);
         var middle = work.Top + work.Height * Math.Clamp(_app.Settings.Height, 0.08, 0.92);
+        var spot = (_app.Settings.OnRight ? work.Right - w : work.Left, (int)(middle - t / 2.0), w, t);
+        if (IsVisible && spot == _spot) return; // drawing it again for nothing would use the processor all day
+        _spot = spot;
         if (!IsVisible) Show();
-        Native.SetWindowPos(h, new IntPtr(-1), _app.Settings.OnRight ? work.Right - w : work.Left, (int)(middle - t / 2.0), w, t, 0x0010 /* no focus */);
+        Native.SetWindowPos(h, new IntPtr(-1), spot.Item1, spot.Item2, w, t, 0x0010 /* no focus */);
         _box.HorizontalAlignment = _app.Settings.OnRight ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         Shape(still: true);
     }

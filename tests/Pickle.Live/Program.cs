@@ -29,6 +29,7 @@ static class Live
         using var site = new Site();
         foreach (var (name, exe) in new[] { ("chrome", @"C:\Program Files\Google\Chrome\Application\chrome.exe"), ("edge", @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe") })
             Try(name, () => Browser(finder, name, exe, site));
+        if (a.Length > 2) Try("zen", () => Gecko(finder, "zen", a[2], site)); // the path of a Firefox-like browser
         Try("explorer", () => Explorer(finder));
         Try("excel", () => Office(finder, "Excel.Application", "Moving budget - v2.xlsx"));
         Try("word", () => Office(finder, "Word.Application", "Tenancy notes.docx"));
@@ -151,6 +152,25 @@ static class Live
             Close(hidden);
         }
         finally { Close(h); Thread.Sleep(600); }
+    }
+
+    static void Gecko(Finder f, string name, string exe, Site site)
+    {
+        var profile = Path.Combine(_out, name); Directory.CreateDirectory(profile);
+        File.WriteAllText(Path.Combine(profile, "user.js"), "user_pref(\"browser.shell.checkDefaultBrowser\", false);\nuser_pref(\"browser.aboutwelcome.enabled\", false);\nuser_pref(\"zen.welcome-screen.seen\", true);\nuser_pref(\"datareporting.policy.dataSubmissionEnabled\", false);\nuser_pref(\"app.update.enabled\", false);\n");
+        Process.Start(new ProcessStartInfo(exe, $"-no-remote -profile \"{profile}\" -new-window {site.Url}oak-table?utm_source=x&size=6") { UseShellExecute = false });
+        var h = Find("Oak table", 40);
+        try
+        {
+            Thread.Sleep(3000); Say("  title: " + Native_Title(h));
+            var clock = Stopwatch.StartNew(); var here = f.LookAsync(h, 10000).Result; var first = clock.ElapsedMilliseconds; clock.Restart(); f.LookAsync(h).Wait(); Say($"  {name}: first look {first} ms, then {clock.ElapsedMilliseconds} ms");
+            Check(name + ": page", here.Places.Count > 0 && here.Places[0].Key.EndsWith("/oak-table?size=6"), here.ToString()); Check(name + ": title", here.Name == "Oak table", here.Name);
+        }
+        finally { Close(h); Thread.Sleep(2500); }
+        Process.Start(new ProcessStartInfo(exe, $"-no-remote -profile \"{profile}\" -private-window {site.Url}secret") { UseShellExecute = false });
+        var hidden = Find("Secret page", 40);
+        try { Thread.Sleep(3000); Say("  title: " + Native_Title(hidden)); var seen = f.LookAsync(hidden, 10000).Result; Check(name + ": a private window is left alone", seen.Places.Count == 0, seen.ToString()); }
+        finally { Close(hidden); }
     }
 
     static void Explorer(Finder f)

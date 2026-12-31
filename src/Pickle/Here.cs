@@ -125,7 +125,7 @@ public static class Titles
     /// <summary>A page's title without the browser's name and tab count at the end.</summary>
     public static string PageIn(string title)
     {
-        var t = Regex.Replace(title, @"\s+[-–—]\s+(Google Chrome|Mozilla Firefox|Brave|Vivaldi|Opera|(\S.*\s[-–—]\s)?Microsoft\W+Edge)$", "");
+        var t = Regex.Replace(title, @"\s+[-–—]\s+(Google Chrome|Chromium|Mozilla Firefox|Firefox|Zen Browser|Zen|LibreWolf|Waterfox|Floorp|Brave|Vivaldi|Opera|(\S.*\s[-–—]\s)?Microsoft\W+Edge)$", "");
         return Regex.Replace(t, @"\s+and \d+ more pages?$", "").Trim('​', ' ');
     }
 

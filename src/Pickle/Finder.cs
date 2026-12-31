@@ -15,7 +15,7 @@ namespace Pickle;
 /// </summary>
 public sealed class Finder
 {
-    private static readonly HashSet<string> Browsers = new(StringComparer.OrdinalIgnoreCase) { "chrome", "msedge", "brave", "vivaldi", "opera", "firefox", "chromium" };
+    private static readonly HashSet<string> Browsers = new(StringComparer.OrdinalIgnoreCase) { "chrome", "msedge", "brave", "vivaldi", "opera", "firefox", "chromium", "zen", "librewolf", "waterfox", "floorp", "thorium" };
 
     private BlockingCollection<Action> _work = new();
     private readonly Dictionary<IntPtr, AutomationElement> _bars = new(); // each window's address bar, so it's only looked for once

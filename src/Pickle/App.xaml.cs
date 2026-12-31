@@ -96,7 +96,10 @@ public partial class App : Application
         _onWindow = (_, _, hwnd, obj, child, _, _) =>
         {
             if (obj != 0 || child != 0 || (hwnd != Window && hwnd != Native.GetForegroundWindow())) return;
-            _look.Stop(); _look.Start(); // several come at once when a tab changes
+            // Several come at once when a tab changes. Some apps never stop, with a clock or a spinner in the title: those get a slower look.
+            var busy = hwnd == Window && Environment.TickCount64 - _looked < 1500;
+            if (busy && _look.IsEnabled) return;
+            _look.Stop(); _look.Interval = TimeSpan.FromMilliseconds(busy ? 1200 : 130); _look.Start();
         };
         foreach (var ev in new uint[] { 0x0003 /* in front */, 0x800C /* title */, 0x0017 /* restored */ })
             _hooks.Add(Native.SetWinEventHook(ev, ev, IntPtr.Zero, _onWindow, 0, 0, 0x2 /* not our own */));
@@ -155,6 +158,7 @@ public partial class App : Application
     }
 
     private int _looking;
+    private long _looked;
 
     private async Task Look()
     {
@@ -172,6 +176,7 @@ public partial class App : Application
             foreach (var n in Store.Notes.Where(n => here.Has(n.Pin))) _left.Remove(n.Id); // back again, so it wasn't really leaving
         }
         Window = w;
+        _looked = Environment.TickCount64;
         Here = here;
         Bead.Place();
         if (moved) Refresh();
