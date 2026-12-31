@@ -5,6 +5,13 @@ using Xunit;
 
 namespace Pickle.Tests;
 
+internal static class Apart
+{
+    /// <summary>Keeps anything the tests log out of the real app's folder.</summary>
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void Start() => Environment.SetEnvironmentVariable("PICKLE_DATA", Path.Combine(Path.GetTempPath(), "pickle-tests", "app"));
+}
+
 public class LinkTests
 {
     [Theory]
