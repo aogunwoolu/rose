@@ -149,8 +149,15 @@ public partial class App : Application
     /// </summary>
     public async Task Settle()
     {
-        if (_looking > 0 || _look.IsEnabled || Native.GetForegroundWindow() != Window) { _look.Stop(); await LookNow(); }
-        for (var i = 0; i < 8 && ReferenceEquals(_answer, Here.Waking); i++) { await Task.Delay(300); await LookNow(); }
+        // One look can be overtaken by another, so what counts is the answer being for the window that's in front.
+        for (var i = 0; i < 12; i++)
+        {
+            var w = Native.GetForegroundWindow();
+            if (!IsPlace(w) || (w == Window && _looking == 0 && !_look.IsEnabled && !ReferenceEquals(_answer, Here.Waking))) return;
+            _look.Stop();
+            await LookNow();
+            if (w != Window || ReferenceEquals(_answer, Here.Waking)) await Task.Delay(i < 3 ? 60 : 300);
+        }
     }
 
     public async void NewHere() { await Settle(); Panel.Open(New()); }
@@ -160,6 +167,13 @@ public partial class App : Application
     {
         _looking++;
         try { await Look(); } finally { _looking--; }
+    }
+
+    /// <summary>The taskbar, Start and Alt+Tab come and go on the way somewhere, and so does Pickle. They aren't places.</summary>
+    private static bool IsPlace(IntPtr w)
+    {
+        Native.GetWindowThreadProcessId(w, out var pid);
+        return w != IntPtr.Zero && pid != Environment.ProcessId && Native.ClassOf(w) is not ("Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "NotifyIconOverflowWindow" or "XamlExplorerHostIslandWindow" or "ForegroundStaging" or "Windows.UI.Core.CoreWindow" or "MultitaskingViewFrame");
     }
 
     private int _looking;
@@ -182,9 +196,7 @@ public partial class App : Application
     {
         var turn = ++_turn;
         var w = Native.GetForegroundWindow();
-        Native.GetWindowThreadProcessId(w, out var pid);
-        // The taskbar, Start and Alt+Tab come and go on the way somewhere. They aren't places.
-        if (w == IntPtr.Zero || pid == Environment.ProcessId || Native.ClassOf(w) is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "NotifyIconOverflowWindow" or "XamlExplorerHostIslandWindow" or "ForegroundStaging" or "Windows.UI.Core.CoreWindow" or "MultitaskingViewFrame") return;
+        if (!IsPlace(w)) return;
         var here = await _finder.LookAsync(w);
         if (turn != _turn) return;
         _answer = here;
