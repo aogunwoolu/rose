@@ -120,7 +120,6 @@ public sealed class Panel : Window
         IsOpen = false;
         _show = null; _elsewhere = _cleared = _later = false;
         Hide();
-        if (_app.Store.Notes.Any(n => !n.IsEmpty && _app.Here.Has(n.Pin))) _app.Tell(Tour.Did.Wrote);
         foreach (var n in _app.Store.Notes.Where(n => n.IsEmpty).ToList()) _app.Store.Drop(n);
         _app.Sweep();
         _app.Bead.Refresh();

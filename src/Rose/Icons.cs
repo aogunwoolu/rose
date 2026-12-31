@@ -30,7 +30,7 @@ public static class Icons
     /// <summary>A site's icon has arrived. Not raised on the main thread.</summary>
     public static event Action? Arrived;
 
-    public static string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Rose", "site icons");
+    public static string Folder { get; set; } = Path.Combine(StorePackage.DataFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Rose")), "site icons");
 
     private static HttpClient Client()
     {

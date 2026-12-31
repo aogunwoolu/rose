@@ -13,7 +13,7 @@ static partial class Live
     {
         while (Idle() < idle) Thread.Sleep(500);
         var data = Path.Combine(_out, "data-" + theme); if (Directory.Exists(data)) Directory.Delete(data, true); Directory.CreateDirectory(data);
-        File.WriteAllText(Path.Combine(data, "settings.json"), "{\"Shortcut\":\"Ctrl+Alt+F10\",\"TourDone\":true}");
+        File.WriteAllText(Path.Combine(data, "settings.json"), "{\"Shortcut\":\"Ctrl+Alt+F10\",\"IntroDone\":true}");
         GetCursorPos(out var home);
         Process.Start(new ProcessStartInfo(@"C:\Program Files\Google\Chrome\Application\chrome.exe", $"--user-data-dir=\"{Path.Combine(_out, "chrome")}\" --no-first-run --no-default-browser-check --disable-sync --start-maximized --new-window {url}") { UseShellExecute = false });
         var page = Find(title, 25); Thread.Sleep(1500);

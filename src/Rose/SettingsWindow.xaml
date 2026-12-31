@@ -9,7 +9,7 @@
             <local:Rack Margin="-24,-14,-24,6" />
             <Grid>
                 <TextBlock Text="Settings" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
-                <Button Style="{StaticResource Quiet}" Content="Show me how it works" HorizontalAlignment="Right" VerticalAlignment="Center" Click="Tour_Click" />
+                <Button Style="{StaticResource Quiet}" Content="Show me how it works" HorizontalAlignment="Right" VerticalAlignment="Center" Click="Intro_Click" />
             </Grid>
 
             <TextBlock Style="{StaticResource SectionLabel}" Text="On the screen" />

@@ -62,12 +62,19 @@ public partial class App : Application
         var firstRun = !Settings.Exists;
         Settings = Settings.Load();
         if (Settings.IsTest) Icons.Folder = Path.Combine(Settings.Folder, "site icons");
-        if (!OpenStore()) { Shutdown(); return; }
-        if (firstRun)
+        if (StorePackage.IsStoreBuild && !Settings.WelcomeDone)
         {
+            Palette.Apply(Resources);
+            var hello = new WelcomeWindow();
+            if (hello.ShowDialog() != true) { Shutdown(); return; } // asked again next time
+            Settings.WelcomeDone = true;
+            StartupEntry.Set(Settings.StartWithWindows = hello.WithWindows);
             Settings.Save();
-            
         }
+        if (!OpenStore()) { Shutdown(); return; }
+        // Somebody who already has notes knows what they're for.
+        if (!Settings.IntroDone && Settings.IntroNote is null && Store.Notes.Any()) Settings.IntroDone = true;
+        if (firstRun) Settings.Save();
         Palette.Apply(Resources);
         SystemEvents.UserPreferenceChanged += (_, _) => Dispatcher.BeginInvoke(() => { Palette.Apply(Resources); UpdateTray(); });
         SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(() => { Bead.Place(); Panel.Hide(); });
@@ -106,13 +113,13 @@ public partial class App : Application
             _hooks.Add(Native.SetWinEventHook(ev, ev, IntPtr.Zero, _onWindow, 0, 0, 0x2 /* not our own */));
         _look.Tick += async (_, _) => { _look.Stop(); await LookNow(); };
         _tick.Tick += (_, _) => Tick();
+        _again.Tick += (_, _) => { _again.Stop(); if (!Settings.IntroDone && Settings.IntroNote is null) _ = LookNow(); };
         _tick.Start();
         Store.Prune(DateTime.Now);
         Refresh();
         Bead.Place();
         _ = LookNow();
-        if (!Settings.TourDone) StartTour();
-        else if (!e.Args.Contains("--background")) Panel.Open(null);
+        if (Settings.IntroDone && !StorePackage.StartedAtSignIn(e.Args)) Panel.Open(null);
     }
 
     private bool OpenStore()
@@ -215,7 +222,8 @@ public partial class App : Application
         Here = here;
         Bead.Place();
         if (moved) Refresh();
-        if (moved && here.Places.Count > 0) Tell(Tour.Did.Moved);
+        if (moved) Bead.LetGo();
+        Intro();
     }
 
     public List<Note> Mine => Store.Notes.Where(n => !n.PutAway && Here.Has(n.Pin)).ToList();
@@ -250,7 +258,7 @@ public partial class App : Application
     /// <summary>A site is only contacted once there's a note on it.</summary>
     public void FetchIcon(Note n) { if (Here.Url is { } url && Here.Has(n.Pin) && n.Pin != Here.Everywhere) _ = Icons.FetchAsync(url); }
 
-    public void Done(Note n) { Panel.SaveNow(); Store.Clear(n); Refresh(); Tell(Tour.Did.Ticked); }
+    public void Done(Note n) { Panel.SaveNow(); Store.Clear(n); Refresh(); }
 
     public void Opened(Note n)
     {
@@ -267,6 +275,7 @@ public partial class App : Application
     }
 
     private DateTime _pruned = DateTime.Now;
+    private readonly DispatcherTimer _again = new() { Interval = TimeSpan.FromSeconds(3) };
 
     private void Tick()
     {
@@ -307,21 +316,74 @@ public partial class App : Application
         catch (Exception ex) { Log(ex); }
     }
 
-    // The tour
+    // Somebody new
 
-    private Tour? _tour;
-    public event Action<Tour.Did>? DidThat;
-    public void Tell(Tour.Did what) => DidThat?.Invoke(what);
+    private Ask? _ask;
+    private bool _away = true; // they've been somewhere else since writing their first note
+    public bool Asking => _ask is not null;
 
-    public void StartTour()
+    /// <summary>Asks one question about whatever's open next. Used the first time Rose runs, and from settings.</summary>
+    public void StartIntro()
     {
         if (Panel.IsOpen) Panel.Close2();
-        _tour?.Close();
-        _tour = new Tour();
-        _tour.Closed += (_, _) => _tour = null;
-        _tour.Show();
+        (Settings.IntroDone, Settings.IntroNote) = (false, null);
+        Settings.Save();
+        Intro();
     }
 
+    /// <summary>Whether a place is worth asking about. The desktop isn't, and nor is Buffet, which has just installed Rose.</summary>
+    private static bool Askable(Here h) => h.Places.Count > 0 && !h.Program.Equals("Buffet", StringComparison.OrdinalIgnoreCase) && !(h.Program.Equals("explorer", StringComparison.OrdinalIgnoreCase) && h.Folder is null);
+
+    /// <summary>Called whenever the place may have changed, until the intro is over.</summary>
+    private void Intro()
+    {
+        if (Settings.IntroDone || Quitting) return;
+        if (Settings.IntroNote is null)
+        {
+            // A browser that has only just started can't say which page is open for a while, and nothing says when it can.
+            if (_ask is null && !Askable(Here)) { _again.Stop(); _again.Start(); } else _again.Stop();
+            if (!Settings.ShowBead || Panel.IsOpen || !Askable(Here) || Native.FillsScreen(Window)) { CloseAsk(); return; }
+            _ask ??= new Ask();
+            Bead.Place(); // out of the way
+            _ask.About(Here);
+            return;
+        }
+        // Their first note. It proves its point when they leave and come back.
+        if (Store.Notes.FirstOrDefault(n => n.Id == Settings.IntroNote) is not { } note) { EndIntro(); return; }
+        if (!Here.Has(note.Pin)) { if (Here.Places.Count > 0) _away = true; return; }
+        if (!_away || note.PutAway || !Bead.IsVisible) return;
+        EndIntro();
+        Bead.Welcome();
+    }
+
+    public void Answered(string said, Place place, string program)
+    {
+        var n = New(x => { x.Text = said; (x.Pin, x.PinName, x.App) = (place.Key, place.Name, program); });
+        Settings.IntroNote = n.Id;
+        Settings.Save();
+        _away = !Here.Has(place.Key);
+        CloseAsk();
+        Refresh();
+        Native.SetForegroundWindow(Window); // back to what they were doing
+    }
+
+    public void EndIntro() { (Settings.IntroDone, Settings.IntroNote) = (true, null); Settings.Save(); CloseAsk(); }
+    private void CloseAsk() { if (_ask is not { } a) return; _ask = null; a.Close(); Bead.Place(); }
+
+    private int _opens;
+    /// <summary>A line to go under the notes when the list opens, the first time it's any use. Null nearly always.</summary>
+    public string? WorthSaying()
+    {
+        if (!Settings.IntroDone || (Settings.ToldLater && Settings.ToldClears)) return null;
+        var shown = Mine.Concat(Everywhere).ToList();
+        string? said = null;
+        if (!Settings.ToldClears && shown.Any(n => n.Clear is { When: ClearWhen.Time } c && c.Until < DateTime.Now.AddDays(1) && n.Created < DateTime.Now.AddDays(-1)))
+            (Settings.ToldClears, said) = (true, "One of these clears itself within a day. Open it to keep it for longer.");
+        else if (!Settings.ToldLater && shown.Count > 0 && ++_opens >= 3)
+            (Settings.ToldLater, said) = (true, "Not now? Open a note and press Later to hide it until you want it.");
+        if (said is not null) Settings.Save();
+        return said;
+    }
     // Settings, tray and quitting
 
     public void RegisterShortcut()
@@ -332,7 +394,7 @@ public partial class App : Application
 
     public void SuspendShortcut() => Native.UnregisterHotKey(_messages!.Handle, HotkeyId);
 
-    public void SaveSettings() { Settings.Save(); Bead.Place(); _tour?.Place(); Bead.Protect(); Panel.Protect(); Refresh(); }
+    public void SaveSettings() { Settings.Save(); Bead.Place(); Bead.Protect(); Panel.Protect(); Refresh(); }
 
     public void OpenSettings()
     {

@@ -19,8 +19,15 @@ public sealed class Settings
     public int ClearAfterDays { get; set; } = 7;
     public string Shortcut { get; set; } = "Ctrl+Alt+N";
     public bool StartWithWindows { get; set; }
-    /// <summary>Whether the short tour has been finished or skipped.</summary>
-    public bool TourDone { get; set; }
+    /// <summary>Whether somebody new has been shown what Rose is for, or said not now.</summary>
+    public bool IntroDone { get; set; }
+    /// <summary>The first note they wrote, until they've come back to it.</summary>
+    public string? IntroNote { get; set; }
+    /// <summary>Things worth saying once, when they first matter.</summary>
+    public bool ToldLater { get; set; }
+    public bool ToldClears { get; set; }
+    /// <summary>In the Store build, whether they've agreed to Rose looking at what's open.</summary>
+    public bool WelcomeDone { get; set; }
     /// <summary>Leave the notes out of screen shares, screenshots and recordings.</summary>
     public bool HideFromSharing { get; set; }
 
@@ -35,7 +42,7 @@ public sealed class Settings
 #endif
     /// <summary>A test copy keeps everything in its own folder.</summary>
     public static bool IsTest => TestFolder is { Length: > 0 };
-    public static string Folder => IsTest ? TestFolder! : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Rose");
+    public static string Folder => IsTest ? TestFolder! : StorePackage.DataFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Rose"));
     private static string FilePath => Path.Combine(Folder, "settings.json");
     public static bool Exists => File.Exists(FilePath);
 
@@ -96,9 +103,13 @@ public static class StartupEntry
     public static void Set(bool enabled)
     {
         if (Settings.IsTest) return;
+#if STORE
+        StorePackage.SetStartupTask(enabled);
+#else
         using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true);
         if (key is null) return;
         if (enabled && Environment.ProcessPath is { } exe) key.SetValue("Rose", $"\"{exe}\" --background");
         else key.DeleteValue("Rose", throwOnMissingValue: false);
+#endif
     }
 }

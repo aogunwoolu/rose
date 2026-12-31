@@ -28,6 +28,7 @@ public sealed class Bead : Window
     private readonly DispatcherTimer _wait = new();
     private readonly HashSet<string> _rung = new(); // reminders that went off and haven't been seen
     private bool _open, _dropping, _keep;
+    private string? _hint; // a line under the notes, said once
     private int _count = -1;
     private Point? _grab;
     private double _tall;
@@ -40,7 +41,7 @@ public sealed class Bead : Window
         ShowInTaskbar = false; ShowActivated = false; Topmost = true; Focusable = false;
         Width = Wide + Shadow; Height = 640;
         _number = new Button { Style = (Style)FindResource("Bare"), FontWeight = FontWeights.SemiBold, FontSize = 13, Focusable = false };
-        _number.Click += (_, _) => { if (_count == 0) { _app.Tell(Tour.Did.Touched); _app.NewHere(); } else Fan(true); };
+        _number.Click += (_, _) => { if (_count == 0) _app.NewHere(); else Fan(true); };
         var inside = new Grid { Children = { _list, _number } };
         // Rounded where the bead is rounded, and square against the edge of the screen.
         inside.SizeChanged += (_, e) => inside.Clip = new RectangleGeometry(new Rect(_app.Settings.OnRight ? 0 : -10, 0, e.NewSize.Width + 10, e.NewSize.Height), 7, 7);
@@ -77,7 +78,7 @@ public sealed class Bead : Window
     public void Place()
     {
         if (_app.Quitting) return;
-        if (!_app.Settings.ShowBead || _app.Panel?.IsOpen == true || Native.FillsScreen(_app.Window)) { Hide(); return; }
+        if (!_app.Settings.ShowBead || _app.Panel?.IsOpen == true || _app.Asking || Native.FillsScreen(_app.Window)) { Hide(); return; }
         var h = new WindowInteropHelper(this).EnsureHandle();
         var (_, work, scale) = Native.ScreenOf(_app.Window);
         int w = (int)Math.Round(Width * scale), t = (int)Math.Round(Height * scale);
@@ -129,6 +130,11 @@ public sealed class Bead : Window
         Part(mine.Count > 0 ? Icons.For(_app.Here.Places[0].Key, _app.Here.ProgramPath) : null, _app.Here.Name, false, mine);
         Part(null, "Everywhere", true, all);
         if (count > Most) { _list.Children.Add(Link($"and {count - (int)Most} more", () => _app.Panel.Open(null))); _list.Children.Add(Ui.Rule()); }
+        if (_hint is not null && count > 0)
+        {
+            var said = Ui.Text(_hint, 13, "Ink2"); said.TextWrapping = TextWrapping.Wrap; said.TextTrimming = TextTrimming.None; said.Margin = new Thickness(14, 10, 14, 11);
+            _list.Children.Add(said); _list.Children.Add(Ui.Rule());
+        }
         _list.Children.Add(Link("New note here", _app.NewHere));
         _list.Measure(new Size(Wide, double.PositiveInfinity));
         _tall = Math.Min(_list.DesiredSize.Height, Height - Shadow * 2);
@@ -181,6 +187,22 @@ public sealed class Bead : Window
         Fan(true);
     }
 
+    private readonly DispatcherTimer _seen = new() { Interval = TimeSpan.FromSeconds(12) };
+
+    /// <summary>Somebody new has come back to their first note: the list opens by itself, this once, and goes again if it isn't wanted.</summary>
+    public void Welcome()
+    {
+        _hint = "You left this here. Tick it when it\u2019s done.";
+        Refresh();
+        _keep = true;
+        Fan(true);
+        _seen.Tick += (_, _) => { _seen.Stop(); if (!_box.IsMouseOver) LetGo(); };
+        _seen.Start();
+    }
+
+    /// <summary>Closes the list if it only opened by itself.</summary>
+    public void LetGo() { if (!_keep || _rung.Count > 0) return; _keep = false; Fan(false); }
+
     // Opening and closing
 
     private void Soon(bool open, int ms) { _wait.Stop(); _wait.Tag = open; _wait.Interval = TimeSpan.FromMilliseconds(ms); _wait.Start(); }
@@ -190,8 +212,12 @@ public sealed class Bead : Window
         if (!open && _keep) return;
         if (open == _open) return;
         _open = open;
-        if (open) { _ = _app.LookNow(); _app.Tell(Tour.Did.Touched); } // some pages change their address without changing their title
-        else if (_rung.Count > 0) { _rung.Clear(); Refresh(); }
+        if (open)
+        {
+            _ = _app.LookNow(); // some pages change their address without changing their title
+            if (_hint is null && _app.WorthSaying() is { } words) { _hint = words; Refresh(); }
+        }
+        else if (_rung.Count > 0 || _hint is not null) { _rung.Clear(); _hint = null; Refresh(); }
         Shape();
     }
 

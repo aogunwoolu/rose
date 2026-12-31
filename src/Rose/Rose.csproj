@@ -22,6 +22,11 @@
     <NoWarn>$(NoWarn);WPF0001;WFO0003</NoWarn>
   </PropertyGroup>
 
+  <!-- Microsoft Store build: dotnet publish -p:StoreBuild=true, then packaging/store/make-msix.ps1. See StorePackage.cs. -->
+  <PropertyGroup Condition="'$(StoreBuild)' == 'true'">
+    <DefineConstants>$(DefineConstants);STORE</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <EmbeddedResource Include="Assets\*.ico" />
   </ItemGroup>
