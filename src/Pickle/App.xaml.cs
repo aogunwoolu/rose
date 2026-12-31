@@ -76,7 +76,7 @@ public partial class App : Application
         _messages = new HwndSource(new HwndSourceParameters("PickleMessages") { Width = 0, Height = 0, WindowStyle = 0 });
         _messages.AddHook((IntPtr _, int msg, IntPtr _, IntPtr _, ref bool handled) =>
         {
-            if (msg == Native.WM_HOTKEY) { handled = true; if (Panel.IsOpen) Panel.Close2(); else Panel.Open(null); }
+            if (msg == Native.WM_HOTKEY) { handled = true; if (Panel.IsOpen) Panel.Close2(); else OpenHere(); }
             return IntPtr.Zero;
         });
 
@@ -104,8 +104,9 @@ public partial class App : Application
         _tick.Tick += (_, _) => Tick();
         _tick.Start();
         Store.Prune(DateTime.Now);
-        _ = LookNow();
         Refresh();
+        Bead.Place();
+        _ = LookNow();
         if (firstRun || !e.Args.Contains("--background")) Panel.Open(null);
     }
 
@@ -138,7 +139,24 @@ public partial class App : Application
 
     // Where the person is
 
+    /// <summary>
+    /// Makes sure the place is up to date before anything is written there. Straight after switching windows it may not be yet,
+    /// and the note would end up in the app that was just left.
+    /// </summary>
+    public async Task Settle() { if (_looking > 0 || _look.IsEnabled || Native.GetForegroundWindow() != Window) { _look.Stop(); await LookNow(); } }
+
+    public async void NewHere() { await Settle(); Panel.Open(New()); }
+    public async void OpenHere() { if (!Panel.IsOpen) await Settle(); Panel.Open(null); }
+
     public async Task LookNow()
+    {
+        _looking++;
+        try { await Look(); } finally { _looking--; }
+    }
+
+    private int _looking;
+
+    private async Task Look()
     {
         var turn = ++_turn;
         var w = Native.GetForegroundWindow();

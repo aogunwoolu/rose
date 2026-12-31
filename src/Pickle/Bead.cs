@@ -39,8 +39,11 @@ public sealed class Bead : Window
         ShowInTaskbar = false; ShowActivated = false; Topmost = true; Focusable = false;
         Width = Wide + Shadow; Height = 640;
         _number = new Button { Style = (Style)FindResource("Bare"), FontWeight = FontWeights.SemiBold, FontSize = 13, Focusable = false };
-        _number.Click += (_, _) => { if (_count == 0) _app.Panel.Open(_app.New()); else Fan(true); };
-        _box.Child = new Grid { Children = { _list, _number } };
+        _number.Click += (_, _) => { if (_count == 0) _app.NewHere(); else Fan(true); };
+        var inside = new Grid { Children = { _list, _number } };
+        // Rounded where the bead is rounded, and square against the edge of the screen.
+        inside.SizeChanged += (_, e) => inside.Clip = new RectangleGeometry(new Rect(_app.Settings.OnRight ? 0 : -10, 0, e.NewSize.Width + 10, e.NewSize.Height), 7, 7);
+        _box.Child = inside;
         _box.Effect = new DropShadowEffect { BlurRadius = 16, ShadowDepth = 3, Direction = 270, Opacity = 0.24 };
         _box.VerticalAlignment = VerticalAlignment.Center;
         _box.AllowDrop = true;
@@ -104,7 +107,7 @@ public sealed class Bead : Window
         List<Note> mine = _app.Mine, all = _app.Everywhere;
         var count = mine.Count + all.Count;
         _number.Content = count == 0 ? "+" : count.ToString();
-        AutomationProperties.SetName(_number, count == 0 ? "New note here" : $"{count} notes to see here");
+        AutomationProperties.SetName(_number, count == 0 ? "New note here" : count == 1 ? "1 note to see here" : $"{count} notes to see here");
         _list.Children.Clear();
         var room = (int)Most;
         void Part(ImageSource? icon, string name, bool everywhere, List<Note> notes)
@@ -121,7 +124,7 @@ public sealed class Bead : Window
         Part(mine.Count > 0 ? Icons.For(_app.Here.Places[0].Key, _app.Here.ProgramPath) : null, _app.Here.Name, false, mine);
         Part(null, "Everywhere", true, all);
         if (count > Most) { _list.Children.Add(Link($"and {count - (int)Most} more", () => _app.Panel.Open(null))); _list.Children.Add(Ui.Rule()); }
-        _list.Children.Add(Link("New note here", () => _app.Panel.Open(_app.New())));
+        _list.Children.Add(Link("New note here", _app.NewHere));
         _list.Measure(new Size(Wide, double.PositiveInfinity));
         _tall = Math.Min(_list.DesiredSize.Height, Height - Shadow * 2);
 

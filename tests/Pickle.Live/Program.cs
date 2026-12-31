@@ -51,12 +51,12 @@ static class Live
         string Notes() => string.Join("\n====\n", Directory.GetFiles(Path.Combine(data, "Notes"), "*.md").Select(File.ReadAllText));
         try
         {
-            Thread.Sleep(3500); Front(page); Thread.Sleep(900);
-            var bead = Win("Pickle bead"); Check("the bead is there", bead != default);
+            Thread.Sleep(3500); Front(page); // and straight on: a note added now must still land on this page
+            var bead = WaitWin("Pickle bead"); Check("the bead is there", bead != default);
             var number = Named(bead, "New note here"); Check("nothing here is a plus", number is not null);
             Check("no icon asked for yet", site.IconAsked == 0);
             Click(number!); var panel = WaitWin("Pickle"); Check("plus opens the panel", panel != default); Shot("ui-new");
-            Type("Will it fit"); Thread.Sleep(900);
+            TypeIn("Will it fit"); Thread.Sleep(900);
             Check("saved while typing", Notes().Contains("Will it fit") && Notes().Contains("/oak-table"), Notes());
             Check("a week by default", Notes().Contains("clear: " + DateTime.Now.AddDays(7).ToString("yyyy-MM-dd")));
             GetWindowRect(page, out var r); Go(r.R - 300, r.B - 200); Press(); Thread.Sleep(500);
@@ -64,13 +64,13 @@ static class Live
             Thread.Sleep(1200); Check("the site's icon was fetched once", site.IconAsked == 1 && Directory.GetFiles(Path.Combine(data, "site icons")).Length == 1, $"{site.IconAsked}");
 
             Front(page); Thread.Sleep(500);
-            Hover(Named(Win("Pickle bead"), "1 notes to see here")!); Thread.Sleep(700); Shot("ui-list");
+            Hover(Named(Win("Pickle bead"), "1 note to see here")!); Thread.Sleep(700); Shot("ui-list");
             var row = Named(Win("Pickle bead"), "Open note: Will it fit"); Check("touching it opens the list", row is not null);
             Check("the app underneath kept focus", GetForegroundWindow() == page);
             GetCursorPos(out var c); Go(c.X + 700, c.Y); Thread.Sleep(600); Check("it closes when the mouse leaves", Named(Win("Pickle bead"), "Open note: Will it fit") is null);
-            Hover(Named(Win("Pickle bead"), "1 notes to see here")!); Thread.Sleep(600); Click(Named(Win("Pickle bead"), "Open note: Will it fit")!); Thread.Sleep(600);
+            Hover(Named(Win("Pickle bead"), "1 note to see here")!); Thread.Sleep(600); Click(Named(Win("Pickle bead"), "Open note: Will it fit")!); Thread.Sleep(600);
             Check("a row opens the panel", Win("Pickle") != default);
-            Type(" 12 + 30"); Thread.Sleep(300); Key(0x0D); Type("call sam 11:59pm"); Thread.Sleep(900); Shot("ui-panel");
+            TypeIn(" 12 + 30"); Thread.Sleep(300); Key(0x0D); TypeIn("call sam 11:59pm"); Thread.Sleep(900); Shot("ui-panel");
             Check("a reminder is set", Notes().Contains("due: "), Notes());
             var clock = Buttons(Win("Pickle")).FirstOrDefault(b => b.Current.Name.Contains("Choose when it clears")); Click(clock!); Thread.Sleep(500); Shot("ui-menu");
             Check("a menu doesn't close the panel", Win("Pickle") != default); Key(0x1B); Thread.Sleep(400); Check("Esc closes only the menu", Win("Pickle") != default);
@@ -112,12 +112,12 @@ static class Live
     static void Click(System.Windows.Automation.AutomationElement e) { Hover(e); Press(); }
     static void Key(ushort k) { Guard(); keybd_event((byte)k, 0, 0, 0); Thread.Sleep(15); keybd_event((byte)k, 0, 2, 0); Thread.Sleep(15); }
     static void Keys(params ushort[] ks) { Guard(); foreach (var k in ks) keybd_event((byte)k, 0, 0, 0); Thread.Sleep(30); foreach (var k in ks.Reverse()) keybd_event((byte)k, 0, 2, 0); }
-    static void Type(string s) { foreach (var ch in s) { var v = VkKeyScan(ch); var shift = (v & 0x100) != 0; if (GetForegroundWindow() != Win("Pickle")) throw new Exception("the panel lost focus while typing"); if (shift) keybd_event(0x10, 0, 0, 0); Key((ushort)(v & 0xFF)); if (shift) keybd_event(0x10, 0, 2, 0); } }
+    static void TypeIn(string s) { foreach (var ch in s) { var v = VkKeyScan(ch); var shift = (v & 0x100) != 0; if (GetForegroundWindow() != Win("Pickle")) throw new Exception("the panel lost focus while typing"); if (shift) keybd_event(0x10, 0, 0, 0); Key((ushort)(v & 0xFF)); if (shift) keybd_event(0x10, 0, 2, 0); } }
     static IntPtr Win(string title) { IntPtr f = default; EnumWindows((h, _) => { if (!IsWindowVisible(h) || Native_Title(h) != title) return true; f = h; return false; }, 0); return f; }
     static IntPtr WaitWin(string title) { for (var i = 0; i < 30; i++) { if (Win(title) is var h && h != default) { Thread.Sleep(350); return h; } Thread.Sleep(100); } return default; }
     static List<System.Windows.Automation.AutomationElement> Buttons(IntPtr h) => h == default ? new() : System.Windows.Automation.AutomationElement.FromHandle(h).FindAll(System.Windows.Automation.TreeScope.Descendants, new System.Windows.Automation.PropertyCondition(System.Windows.Automation.AutomationElement.ControlTypeProperty, System.Windows.Automation.ControlType.Button)).Cast<System.Windows.Automation.AutomationElement>().Where(b => !b.Current.IsOffscreen).ToList();
     static System.Windows.Automation.AutomationElement? Named(IntPtr h, string name) { for (var i = 0; i < 8; i++) { if (Buttons(h).FirstOrDefault(b => b.Current.Name == name) is { } b) return b; Thread.Sleep(100); } return null; }
-    static void Front(IntPtr h) { for (var i = 0; i < 20 && GetForegroundWindow() != h; i++) { keybd_event(0x87, 0, 0, 0); keybd_event(0x87, 0, 2, 0); SetForegroundWindow(h); Thread.Sleep(120); } }
+    static void Front(IntPtr h) { for (var i = 0; i < 20 && GetForegroundWindow() != h; i++) { keybd_event(0x87, 0, 0, 0); keybd_event(0x87, 0, 2, 0); SetForegroundWindow(h); Thread.Sleep(120); } if (GetForegroundWindow() != h) { Say("  Windows kept \"" + Native_Title(GetForegroundWindow()) + "\" in front, so the page was clicked"); GetWindowRect(h, out var r); Go(r.R - 300, r.B - 200); Press(); Thread.Sleep(150); } if (GetForegroundWindow() != h) throw new Exception("the page isn't in front"); }
     static double Idle() { var l = new LASTINPUT { cb = 8 }; GetLastInputInfo(ref l); return unchecked((uint)Environment.TickCount - l.t) / 1000.0; }
     static void Shot(string name) { var b = System.Windows.Forms.Screen.PrimaryScreen!.Bounds; using var bmp = new System.Drawing.Bitmap(760, b.Height); using (var g = System.Drawing.Graphics.FromImage(bmp)) g.CopyFromScreen(0, 0, 0, 0, bmp.Size); bmp.Save(Path.Combine(_out, name + ".png")); }
 

@@ -147,6 +147,7 @@ public sealed class Finder
 
     private static string NameOf(string path) => Names.GetOrAdd(path, p =>
     {
+        if (Path.GetFileName(p).Equals("explorer.exe", StringComparison.OrdinalIgnoreCase)) return "File Explorer"; // it calls itself Windows Explorer
         try { if (FileVersionInfo.GetVersionInfo(p).FileDescription is { Length: > 0 and < 60 } d) return d.Trim(); } catch { }
         return Path.GetFileNameWithoutExtension(p);
     });
