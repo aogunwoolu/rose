@@ -1,0 +1,81 @@
+<Window x:Class="Rose.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Rose"
+        Title="Rose settings" Width="500" Height="690" MinWidth="440" MinHeight="420"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource Paper}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="24,14,24,28">
+            <TextBlock Text="Settings" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
+
+            <TextBlock Style="{StaticResource SectionLabel}" Text="On the screen" />
+            <Border Style="{StaticResource Group}"><StackPanel>
+                <Grid Margin="16,12,14,12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Style="{StaticResource RowTitle}" Text="Show the number on the edge" />
+                        <TextBlock Style="{StaticResource RowHint}" Text="Drag it up or down to move it. It hides during full-screen videos, games and presentations." />
+                    </StackPanel>
+                    <local:SwitchBox x:Name="BeadSwitch" Grid.Column="1" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Show the number on the edge" Click="Switch_Click" />
+                </Grid>
+                <Rectangle Style="{StaticResource Divider}" />
+                <Grid Margin="16,12,14,12">
+                    <TextBlock Style="{StaticResource RowTitle}" Text="Side of the screen" />
+                    <ComboBox x:Name="SideBox" HorizontalAlignment="Right" Width="120" AutomationProperties.Name="Side of the screen" SelectionChanged="Box_Changed">
+                        <ComboBoxItem Content="Left" /><ComboBoxItem Content="Right" />
+                    </ComboBox>
+                </Grid>
+                <Rectangle Style="{StaticResource Divider}" />
+                <Grid Margin="16,12,14,12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Style="{StaticResource RowTitle}" Text="Hide from screen sharing" />
+                        <TextBlock Style="{StaticResource RowHint}" Text="Leaves your notes out of shared screens, screenshots and recordings." />
+                    </StackPanel>
+                    <local:SwitchBox x:Name="HideSwitch" Grid.Column="1" Style="{StaticResource Switch}" VerticalAlignment="Center" AutomationProperties.Name="Hide from screen sharing" Click="Switch_Click" />
+                </Grid>
+                <Rectangle Style="{StaticResource Divider}" />
+                <Grid Margin="16,12,14,12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Style="{StaticResource RowTitle}" Text="Open from the keyboard" />
+                        <TextBlock x:Name="ShortcutHint" Style="{StaticResource RowHint}" Text="Click, then press the keys you want." />
+                    </StackPanel>
+                    <Button x:Name="ShortcutButton" Grid.Column="1" Style="{StaticResource Quiet}" MinWidth="130" VerticalAlignment="Center" Click="Shortcut_Click" AutomationProperties.Name="Shortcut" />
+                </Grid>
+                <Rectangle Style="{StaticResource Divider}" />
+                <Grid Margin="16,12,14,12">
+                    <TextBlock Style="{StaticResource RowTitle}" Text="Start with Windows" />
+                    <local:SwitchBox x:Name="StartupSwitch" HorizontalAlignment="Right" Style="{StaticResource Switch}" AutomationProperties.Name="Start with Windows" Click="Switch_Click" />
+                </Grid>
+            </StackPanel></Border>
+
+            <TextBlock Style="{StaticResource SectionLabel}" Text="Notes" />
+            <Border Style="{StaticResource Group}"><StackPanel>
+                <Grid Margin="16,12,14,12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Style="{StaticResource RowTitle}" Text="New notes clear themselves" />
+                        <TextBlock Style="{StaticResource RowHint}" Text="You can change it on any note. Cleared notes can be put back for 30 days, then they're deleted." />
+                    </StackPanel>
+                    <ComboBox x:Name="ClearBox" Grid.Column="1" Width="120" VerticalAlignment="Center" AutomationProperties.Name="New notes clear themselves" SelectionChanged="Box_Changed">
+                        <ComboBoxItem Content="After a day" Tag="1" /><ComboBoxItem Content="After a week" Tag="7" /><ComboBoxItem Content="After a month" Tag="30" /><ComboBoxItem Content="Never" Tag="0" />
+                    </ComboBox>
+                </Grid>
+                <Rectangle Style="{StaticResource Divider}" />
+                <Grid Margin="16,12,14,12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Style="{StaticResource RowTitle}" Text="Notes folder" />
+                        <TextBlock x:Name="FolderHint" Style="{StaticResource RowHint}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Style="{StaticResource Quiet}" Content="Open" VerticalAlignment="Center" Margin="0,0,8,0" Click="OpenFolder_Click" />
+                    <Button Grid.Column="2" Style="{StaticResource Quiet}" Content="Change" VerticalAlignment="Center" Click="ChangeFolder_Click" />
+                </Grid>
+            </StackPanel></Border>
+
+            <TextBlock Margin="2,20,0,0" Style="{StaticResource RowHint}"
+                       Text="Rose looks at which app, page or file is in front so it can show the right notes. It only writes that down when you put a note there, and never looks inside private browser windows. A website's icon is fetched from that website the first time you add a note to it. Nothing else leaves this PC, unless your notes folder is one that syncs." />
+        </StackPanel>
+    </ScrollViewer>
+</Window>

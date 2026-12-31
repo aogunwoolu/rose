@@ -1,9 +1,9 @@
-# Draws Pickle's icons: a gherkin, with its bumps cut out.
+# Draws Rose's icons: a bottle, with its label cut out.
 # Run: pwsh tools/make-icons.ps1
 # Everything is drawn on a 16-unit grid and rounded to whole pixels, so the tray sizes stay crisp.
 
 Add-Type -AssemblyName System.Drawing
-$out = Join-Path $PSScriptRoot '..\src\Pickle\Assets'
+$out = Join-Path $PSScriptRoot '..\src\Rose\Assets'
 New-Item -ItemType Directory -Force $out, (Join-Path $PSScriptRoot '..\docs') | Out-Null
 
 function New-RoundRect([double]$x, [double]$y, [double]$w, [double]$h, [double]$r) {
@@ -22,35 +22,58 @@ function New-Glyph([int]$n, [System.Drawing.Color]$Color) {
     $bmp = New-Object System.Drawing.Bitmap $n, $n
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.SmoothingMode = 'AntiAlias'; $g.PixelOffsetMode = 'HighQuality'
-    $u = $n / 16.0
-    $g.TranslateTransform([float]($n / 2), [float]($n / 2)); $g.RotateTransform(-45); $g.ScaleTransform([float]$u, [float]$u)
-    # A little fatter in the middle and slightly bent, so it isn't a capsule.
+    # A Bordeaux bottle on a grid of 100, of which the middle 84 are used.
+    $g.ScaleTransform([float]($n / 84.0), [float]($n / 84.0)); $g.TranslateTransform(-8, -8)
+    $brush = New-Object System.Drawing.SolidBrush $Color
+    $small = $n -le 24
+    $w = if ($small) { 3.0 } else { 0 }   # a little stouter in the tray, or it's only a few pixels wide
     $p = New-Object System.Drawing.Drawing2D.GraphicsPath
-    $p.AddBezier(-7.6, 0.9, -7.8, -3.4, -3.6, -3.7, 0, -3.5); $p.AddBezier(0, -3.5, 4.2, -3.3, 7.9, -3.0, 7.7, 0.8)
-    $p.AddBezier(7.7, 0.8, 7.5, 4.0, 3.4, 4.1, 0, 4.0); $p.AddBezier(0, 4.0, -3.8, 3.9, -7.4, 4.1, -7.6, 0.9); $p.CloseFigure()
-    $g.FillPath((New-Object System.Drawing.SolidBrush $Color), $p)
+    $l = 36.5 - $w; $r = 63.5 + $w; $nl = 46.3 - $w * 0.5; $nr = 53.7 + $w * 0.5
+    $p.AddLine([float]($nl - 0.8), 13, [float]($nr + 0.8), 13); $p.AddLine([float]($nr + 0.8), 16.5, [float]$nr, 16.5); $p.AddLine([float]$nr, 16.5, [float]$nr, 36)
+    $p.AddBezier([float]$nr, 36, [float]$nr, 42.5, [float]$r, 44, [float]$r, 54); $p.AddLine([float]$r, 54, [float]$r, 84.5)
+    $p.AddArc([float]($r - 6), 81.5, 6, 6, 0, 90); $p.AddArc([float]$l, 81.5, 6, 6, 90, 90)
+    $p.AddLine([float]$l, 84.5, [float]$l, 54); $p.AddBezier([float]$l, 54, [float]$l, 44, [float]$nl, 42.5, [float]$nl, 36); $p.AddLine([float]$nl, 36, [float]$nl, 16.5); $p.AddLine([float]$nl, 16.5, [float]($nl - 0.8), 16.5); $p.CloseFigure()
+    $g.FillPath($brush, $p)
     $g.CompositingMode = 'SourceCopy'
     $clear = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(0, 0, 0, 0))
-    $d = if ($n -le 20) { 1.6 } else { 1.35 }
-    $spots = if ($n -le 20) { @(-3.4, -0.2), @(0.4, 1.2), @(3.8, -0.4) } else { @(-4.6, 0.6), @(-2.4, -1.4), @(-0.6, 1.7), @(1.6, -0.9), @(3.4, 1.5), @(5.2, -0.7) }
-    foreach ($s in $spots) { $g.FillEllipse($clear, [float]($s[0] - $d / 2), [float]($s[1] - $d / 2), [float]$d, [float]$d) }
+    # The label, inside the glass, with a line or two on it when there's room.
+    if ($small) { $g.FillRectangle($clear, 41.5, 58, 17, 17) }
+    else {
+        $g.FillRectangle($clear, 40.5, 57.5, 19, 18); $g.FillRectangle($clear, 45.8, 24.5, 8.4, 1.6)
+        if ($n -ge 40) { $g.FillRectangle($brush, 45, 64.5, 10, 1.5); $g.FillRectangle($brush, 47.5, 68.5, 5, 1.3) }
+    }
     $g.Dispose()
     return $bmp
 }
+# The tile: a bottle too big for it, leaning out of the corner.
 function New-AppBitmap([int]$Size) {
     $bmp = New-Object System.Drawing.Bitmap $Size, $Size
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.SmoothingMode = 'AntiAlias'; $g.PixelOffsetMode = 'HighQuality'
     $s = [double]$Size; $inset = [Math]::Max(0.5, $s * 0.03)
     $tile = New-RoundRect $inset $inset ($s - 2 * $inset) ($s - 2 * $inset) ($s * 0.115)
-    $g.FillPath((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 14, 14, 14))), $tile)
+    $dark = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 14, 14, 14))
+    $light = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 245, 245, 245))
+    $g.FillPath($dark, $tile)
+    $state = $g.Save()
+    # One pixel in from the edge, so the rounded corners stay smooth.
+    $g.SetClip((New-Object System.Drawing.RectangleF ([float]$inset), ([float]$inset), ([float]($s - 2 * $inset)), ([float]($s - 2 * $inset))))
+    $u = $s / 100
+    $g.TranslateTransform([float](38 * $u), [float](60 * $u)); $g.RotateTransform(28); $g.ScaleTransform([float](1.6 * $u), [float](1.6 * $u)); $g.TranslateTransform(-50, -48)
+    $p = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $p.AddLine(45.5, 13, 54.5, 13); $p.AddLine(54.5, 16.5, 53.7, 16.5); $p.AddLine(53.7, 16.5, 53.7, 36)
+    $p.AddBezier(53.7, 36, 53.7, 42.5, 63.5, 44, 63.5, 54); $p.AddLine(63.5, 54, 63.5, 95); $p.AddLine(63.5, 95, 36.5, 95); $p.AddLine(36.5, 95, 36.5, 54)
+    $p.AddBezier(36.5, 54, 36.5, 44, 46.3, 42.5, 46.3, 36); $p.AddLine(46.3, 36, 46.3, 16.5); $p.AddLine(46.3, 16.5, 45.5, 16.5); $p.CloseFigure()
+    $g.FillPath($light, $p)
+    $g.FillRectangle($dark, 45.8, 24.5, 8.4, 1.6)
+    $g.FillRectangle($dark, 40.5, 57.5, 19, 18)
+    if ($Size -ge 32) { $g.FillRectangle($light, 44, 63.5, 12, 1.4) }
+    if ($Size -ge 48) { $g.FillRectangle($light, 46.5, 67.3, 7, 1.2) }
+    $g.Restore($state)
     $g.DrawPath((New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(255, 58, 58, 58)), ([float][Math]::Max(1, $s / 128))), $tile)
-    $n = [int][Math]::Round($s * 0.68); $o = [int][Math]::Floor(($Size - $n) / 2)
-    $g.DrawImageUnscaled((New-Glyph $n ([System.Drawing.Color]::FromArgb(255, 245, 245, 245))), $o, $o)
     $g.Dispose()
     return $bmp
 }
-
 function Write-Ico([string]$Path, [System.Drawing.Bitmap[]]$Images) {
     $pngs = foreach ($img in $Images) { $ms = New-Object System.IO.MemoryStream; $img.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png); , $ms.ToArray() }
     $w = New-Object System.IO.BinaryWriter ([System.IO.File]::Create($Path))
@@ -73,5 +96,5 @@ foreach ($v in @(@{ Name = 'white'; C = 255 }, @{ Name = 'black'; C = 18 })) {
         Write-Ico (Join-Path $out "tray-$($v.Name)-$state.ico") (16, 20, 24, 32, 40, 48 | ForEach-Object { New-Glyph $_ $colour })
     }
 }
-Write-Ico (Join-Path $out 'pickle.ico') (16, 24, 32, 48, 64, 128, 256 | ForEach-Object { New-AppBitmap $_ })
+Write-Ico (Join-Path $out 'rose.ico') (16, 24, 32, 48, 64, 128, 256 | ForEach-Object { New-AppBitmap $_ })
 (New-AppBitmap 256).Save((Join-Path $PSScriptRoot '..\docs\icon.png'))

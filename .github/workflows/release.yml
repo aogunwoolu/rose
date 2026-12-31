@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v0.2.0 to build Pickle and publish it as a GitHub release.
+# Push a tag like v0.2.0 to build Rose and publish it as a GitHub release.
 on:
   push:
     tags: ['v*']
@@ -22,11 +22,11 @@ jobs:
         run: |
           $version = '${{ github.ref_name }}'.TrimStart('v')
           # Small build: needs the .NET 10 Desktop Runtime installed.
-          dotnet publish src/Pickle -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=$version -o out/small
+          dotnet publish src/Rose -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=$version -o out/small
           # Standalone build: larger, runs without installing anything. Compressed, which costs a moment at start-up but more than halves the download.
-          dotnet publish src/Pickle -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=$version -o out/standalone
-          Copy-Item out/small/Pickle.exe "Pickle-$version.exe"
-          Compress-Archive out/standalone/Pickle.exe "Pickle-$version-standalone.zip"
+          dotnet publish src/Rose -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=$version -o out/standalone
+          Copy-Item out/small/Rose.exe "Rose-$version.exe"
+          Compress-Archive out/standalone/Rose.exe "Rose-$version-standalone.zip"
 
       - name: Create release
         shell: pwsh
@@ -34,5 +34,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $version = '${{ github.ref_name }}'.TrimStart('v')
-          gh release create '${{ github.ref_name }}' "Pickle-$version.exe" "Pickle-$version-standalone.zip" `
-            --title "Pickle $version" --generate-notes
+          gh release create '${{ github.ref_name }}' "Rose-$version.exe" "Rose-$version-standalone.zip" `
+            --title "Rose $version" --generate-notes
