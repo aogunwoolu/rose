@@ -159,7 +159,7 @@ static class Live
         var profile = Path.Combine(_out, name); Directory.CreateDirectory(profile);
         File.WriteAllText(Path.Combine(profile, "user.js"), "user_pref(\"browser.shell.checkDefaultBrowser\", false);\nuser_pref(\"browser.aboutwelcome.enabled\", false);\nuser_pref(\"zen.welcome-screen.seen\", true);\nuser_pref(\"datareporting.policy.dataSubmissionEnabled\", false);\nuser_pref(\"app.update.enabled\", false);\n");
         Process.Start(new ProcessStartInfo(exe, $"-no-remote -profile \"{profile}\" -new-window {site.Url}oak-table?utm_source=x&size=6") { UseShellExecute = false });
-        var h = Find("Oak table", 40);
+        var h = Find("Oak table", 100);
         try
         {
             Thread.Sleep(3000); Say("  title: " + Native_Title(h));
@@ -168,7 +168,7 @@ static class Live
         }
         finally { Close(h); Thread.Sleep(2500); }
         Process.Start(new ProcessStartInfo(exe, $"-no-remote -profile \"{profile}\" -private-window {site.Url}secret") { UseShellExecute = false });
-        var hidden = Find("Secret page", 40);
+        var hidden = Find("Secret page", 100);
         try { Thread.Sleep(3000); Say("  title: " + Native_Title(hidden)); var seen = f.LookAsync(hidden, 10000).Result; Check(name + ": a private window is left alone", seen.Places.Count == 0, seen.ToString()); }
         finally { Close(hidden); }
     }

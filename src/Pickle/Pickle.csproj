@@ -13,6 +13,10 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyTitle>Pickle</AssemblyTitle>
     <Product>Pickle</Product>
+    <!-- Compiled ahead of time, so the first opening is quick and light. -->
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
+    <!-- .NET would otherwise recompile things in the background for several seconds after every start. -->
+    <TieredCompilation>false</TieredCompilation>
     <Version>0.1.0</Version>
     <!-- WPF's Fluent (Windows 11) theme is still flagged as experimental. -->
     <NoWarn>$(NoWarn);WPF0001;WFO0003</NoWarn>
