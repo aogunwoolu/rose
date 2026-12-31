@@ -1,0 +1,300 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using Forms = System.Windows.Forms;
+
+namespace Pickle;
+
+public partial class App : Application
+{
+    private const int HotkeyId = 1;
+    private static readonly string Names = @"Local\Pickle" + (Settings.IsTest ? ".Test" : "");
+
+    private Mutex? _instance;
+    private Forms.NotifyIcon? _tray;
+    private SettingsWindow? _settingsWindow;
+    private TrayFlyout? _flyout;
+    private DateTime _flyoutClosedAt;
+    private HwndSource? _messages;
+    private Native.WinEventProc? _onWindow; // held so it isn't collected while Windows has it
+    private readonly List<IntPtr> _hooks = new();
+    private readonly DispatcherTimer _look = new() { Interval = TimeSpan.FromMilliseconds(130) };
+    private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(15) };
+    private readonly Finder _finder = new();
+    private readonly Dictionary<string, DateTime> _left = new();
+    private int _turn;
+
+    public Settings Settings { get; private set; } = new();
+    public Store Store { get; private set; } = null!;
+    public Here Here { get; private set; } = Here.Nowhere;
+    public IntPtr Window { get; private set; }
+    public Bead Bead { get; private set; } = null!;
+    public Panel Panel { get; private set; } = null!;
+    public bool ShortcutFailed { get; private set; }
+    public static new App Current => (App)Application.Current;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        FitToScreen.Start();
+        DispatcherUnhandledException += (_, args) => { Log(args.Exception); args.Handled = true; };
+        TaskScheduler.UnobservedTaskException += (_, args) => { Log(args.Exception); args.SetObserved(); };
+
+        _instance = new Mutex(true, Names + ".SingleInstance", out var first);
+        if (!first)
+        {
+            try { EventWaitHandle.OpenExisting(Names + ".Show").Set(); } catch { }
+            Shutdown();
+            return;
+        }
+        Listen(".Show", () => Panel.Open(null));
+        Listen(".Settings", OpenSettings);
+        Listen(".Quit", Quit); // Buffet uses this around updates
+
+        var firstRun = !Settings.Exists;
+        Settings = Settings.Load();
+        if (Settings.IsTest) Icons.Folder = Path.Combine(Settings.Folder, "site icons");
+        if (!OpenStore()) { Shutdown(); return; }
+        if (firstRun)
+        {
+            Settings.Save();
+            if (!Store.Notes.Any()) Store.Add(new Note { Text = "This note shows everywhere\nTick the circle when you're done with it. Notes you add in an app or on a web page only show there.", Clear = ClearRule.At(DateTime.Now.AddDays(7)) });
+        }
+        Palette.Apply(Resources);
+        SystemEvents.UserPreferenceChanged += (_, _) => Dispatcher.BeginInvoke(() => { Palette.Apply(Resources); UpdateTray(); });
+        SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(() => { Bead.Place(); Panel.Hide(); });
+        SessionEnding += (_, _) => Panel.SaveNow();
+
+        _messages = new HwndSource(new HwndSourceParameters("PickleMessages") { Width = 0, Height = 0, WindowStyle = 0 });
+        _messages.AddHook((IntPtr _, int msg, IntPtr _, IntPtr _, ref bool handled) =>
+        {
+            if (msg == Native.WM_HOTKEY) { handled = true; if (Panel.IsOpen) Panel.Close2(); else Panel.Open(null); }
+            return IntPtr.Zero;
+        });
+
+        _tray = new Forms.NotifyIcon { Visible = true, Text = "Pickle" };
+        _tray.MouseUp += (_, a) =>
+        {
+            if (a.Button == Forms.MouseButtons.Left) Panel.Open(null);
+            else if (a.Button == Forms.MouseButtons.Right) ToggleFlyout(Forms.Cursor.Position);
+        };
+        UpdateTray();
+
+        Bead = new Bead();
+        Panel = new Panel();
+        Icons.Arrived += () => Dispatcher.BeginInvoke(Refresh);
+        RegisterShortcut();
+
+        _onWindow = (_, _, hwnd, obj, child, _, _) =>
+        {
+            if (obj != 0 || child != 0 || (hwnd != Window && hwnd != Native.GetForegroundWindow())) return;
+            _look.Stop(); _look.Start(); // several come at once when a tab changes
+        };
+        foreach (var ev in new uint[] { 0x0003 /* in front */, 0x800C /* title */, 0x0017 /* restored */ })
+            _hooks.Add(Native.SetWinEventHook(ev, ev, IntPtr.Zero, _onWindow, 0, 0, 0x2 /* not our own */));
+        _look.Tick += async (_, _) => { _look.Stop(); await LookNow(); };
+        _tick.Tick += (_, _) => Tick();
+        _tick.Start();
+        Store.Prune(DateTime.Now);
+        _ = LookNow();
+        Refresh();
+        if (firstRun || !e.Args.Contains("--background")) Panel.Open(null);
+    }
+
+    private bool OpenStore()
+    {
+        while (true)
+        {
+            try
+            {
+                Store?.Dispose();
+                Store = new Store(Settings.Notes);
+                Store.ChangedOutside += () => Dispatcher.BeginInvoke(() => { if (Panel.IsEditing) return; Store.Load(); Refresh(); });
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log(ex);
+                if (MessageBox.Show($"Pickle can't open its notes folder:\n{Settings.Notes}\n\nIf it's on another drive, connect it and press OK to try again.", "Pickle", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return false;
+            }
+        }
+    }
+
+    public void MoveNotes(string? folder) { Panel.SaveNow(); var before = Settings.NotesFolder; Settings.NotesFolder = folder; if (!OpenStore()) { Settings.NotesFolder = before; OpenStore(); } SaveSettings(); }
+
+    private void Listen(string name, Action act)
+    {
+        var ev = new EventWaitHandle(false, EventResetMode.AutoReset, Names + name);
+        new Thread(() => { while (ev.WaitOne()) Dispatcher.BeginInvoke(act); }) { IsBackground = true }.Start();
+    }
+
+    // Where the person is
+
+    public async Task LookNow()
+    {
+        var turn = ++_turn;
+        var w = Native.GetForegroundWindow();
+        Native.GetWindowThreadProcessId(w, out var pid);
+        // The taskbar, Start and Alt+Tab come and go on the way somewhere. They aren't places.
+        if (w == IntPtr.Zero || pid == Environment.ProcessId || Native.ClassOf(w) is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "NotifyIconOverflowWindow" or "XamlExplorerHostIslandWindow" or "ForegroundStaging" or "Windows.UI.Core.CoreWindow" or "MultitaskingViewFrame") return;
+        var here = await _finder.LookAsync(w);
+        if (turn != _turn) return;
+        var moved = !here.Places.SequenceEqual(Here.Places);
+        if (moved)
+        {
+            foreach (var n in Store.Notes.Where(n => n.Clear.When == ClearWhen.Leave && Here.Has(n.Pin) && !here.Has(n.Pin))) _left[n.Id] = DateTime.Now;
+            foreach (var n in Store.Notes.Where(n => here.Has(n.Pin))) _left.Remove(n.Id); // back again, so it wasn't really leaving
+        }
+        Window = w;
+        Here = here;
+        Bead.Place();
+        if (moved) Refresh();
+    }
+
+    public List<Note> Mine => Store.Notes.Where(n => Here.Has(n.Pin)).ToList();
+    public List<Note> Everywhere => Store.Notes.Where(n => n.Pin == Here.Everywhere).ToList();
+
+    public void Refresh() { Bead.Refresh(); Panel.Refresh(); }
+
+    // Notes
+
+    /// <summary>Starts a note for where the person is. It isn't written down until there's something in it.</summary>
+    public Note New(Action<Note>? fill = null)
+    {
+        var n = new Note { Clear = Settings.ClearAfterDays > 0 ? ClearRule.At(DateTime.Now.AddDays(Settings.ClearAfterDays)) : ClearRule.Never };
+        Pin(n, Here.Places.Count > 0 ? Here.Places[0] : null);
+        fill?.Invoke(n);
+        Store.Add(n);
+        if (!n.IsEmpty) FetchIcon(n);
+        return n;
+    }
+
+    public void Pin(Note n, Place? p)
+    {
+        n.Pin = p?.Key ?? Here.Everywhere;
+        n.PinName = p?.Name ?? "";
+        n.App = p is null ? "" : Here.ProgramPath;
+    }
+
+    /// <summary>A site is only contacted once there's a note on it.</summary>
+    public void FetchIcon(Note n) { if (Here.Url is { } url && Here.Has(n.Pin) && n.Pin != Here.Everywhere) _ = Icons.FetchAsync(url); }
+
+    public void Done(Note n) { Panel.SaveNow(); Store.Clear(n); Refresh(); }
+
+    public void Opened(Note n)
+    {
+        if (n.Clear is not { When: ClearWhen.Opens, Opens: > 0 } c) return;
+        n.Clear = c with { Opens = c.Opens - 1 };
+        Store.Save(n);
+    }
+
+    public void Sweep()
+    {
+        var gone = Store.Sweep(DateTime.Now, n => _left.TryGetValue(n.Id, out var at) && DateTime.Now - at > TimeSpan.FromMinutes(2));
+        foreach (var n in gone) _left.Remove(n.Id);
+        if (gone.Count > 0) Refresh();
+    }
+
+    private DateTime _pruned = DateTime.Now;
+
+    private void Tick()
+    {
+        foreach (var n in Store.Notes.Where(n => n.Due <= DateTime.Now).ToList())
+        {
+            n.Due = null;
+            Store.Save(n);
+            Bead.Ring(n);
+        }
+        if (!Panel.IsOpen) Sweep(); // nothing vanishes while it's being looked at
+        if (Store.Problem is not null && !Panel.IsOpen) foreach (var n in Store.Notes.Concat(Store.ClearedNotes).ToList()) if (!Store.Save(n)) break;
+        if (DateTime.Now - _pruned > TimeSpan.FromHours(12)) { _pruned = DateTime.Now; Store.Prune(DateTime.Now); }
+        Bead.Place(); // a video may have gone full screen without telling anyone
+    }
+
+    /// <summary>Goes back to where a note came from.</summary>
+    public void GoTo(Note n)
+    {
+        try
+        {
+            if (n.Source is not { Length: > 0 } s) return;
+            if (Uri.TryCreate(s, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && u is not null)
+                Process.Start(new ProcessStartInfo(Links.ToQuote(s, n.Quote)) { UseShellExecute = true });
+            else if (Directory.Exists(s)) Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { s } });
+            else Native.EnumWindows((h, _) =>
+            {
+                if (!Native.IsWindowVisible(h) || Native.TitleOf(h).Length == 0 || !Native.PathOf(h).Equals(s, StringComparison.OrdinalIgnoreCase)) return true;
+                if (n.SourceName is { Length: > 0 } name && Titles.IsOffice(Path.GetFileNameWithoutExtension(s)) && !Native.TitleOf(h).Contains(name, StringComparison.CurrentCultureIgnoreCase)) return true;
+                if (Native.IsIconic(h)) Native.ShowWindow(h, 9);
+                Native.SetForegroundWindow(h);
+                return false;
+            }, IntPtr.Zero);
+            Panel.Close2();
+        }
+        catch (Exception ex) { Log(ex); }
+    }
+
+    // Settings, tray and quitting
+
+    public void RegisterShortcut()
+    {
+        SuspendShortcut();
+        ShortcutFailed = !(Shortcuts.TryParse(Settings.Shortcut, out var mods, out var key) && Native.RegisterHotKey(_messages!.Handle, HotkeyId, mods | Native.MOD_NOREPEAT, key));
+    }
+
+    public void SuspendShortcut() => Native.UnregisterHotKey(_messages!.Handle, HotkeyId);
+
+    public void SaveSettings() { Settings.Save(); Bead.Place(); Bead.Protect(); Panel.Protect(); Refresh(); }
+
+    public void OpenSettings()
+    {
+        _flyout?.Close();
+        if (_settingsWindow is null) { _settingsWindow = new SettingsWindow(); _settingsWindow.Closed += (_, _) => _settingsWindow = null; }
+        _settingsWindow.Show();
+        _settingsWindow.Activate();
+    }
+
+    private void UpdateTray() { if (_tray is not null) _tray.Icon = IconStore.Tray(true); }
+
+    private void ToggleFlyout(System.Drawing.Point at)
+    {
+        if (_flyout is not null) { _flyout.Close(); return; }
+        if ((DateTime.UtcNow - _flyoutClosedAt).TotalMilliseconds < 300) return;
+        _flyout = new TrayFlyout(at);
+        _flyout.Closed += (_, _) => { _flyout = null; _flyoutClosedAt = DateTime.UtcNow; };
+        _flyout.Show();
+    }
+
+    public void Quit() => Shutdown();
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        Panel?.SaveNow();
+        foreach (var h in _hooks) Native.UnhookWinEvent(h);
+        if (_messages is not null) SuspendShortcut();
+        Store?.Dispose();
+        if (_tray is not null) { _tray.Visible = false; _tray.Dispose(); }
+        _instance?.Dispose();
+        base.OnExit(e);
+    }
+
+    /// <summary>Errors go to pickle.log beside the settings. Never what's in a note, only what went wrong.</summary>
+    public static void Log(Exception ex)
+    {
+        try
+        {
+            Directory.CreateDirectory(Settings.Folder);
+            var path = Path.Combine(Settings.Folder, "pickle.log");
+            if (File.Exists(path) && new FileInfo(path).Length > 512 * 1024) File.Move(path, path + ".old", overwrite: true);
+            File.AppendAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {ex}\n\n");
+        }
+        catch { }
+    }
+}
