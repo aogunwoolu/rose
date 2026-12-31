@@ -244,3 +244,12 @@ public class IconTests
     [InlineData("", null)]
     public void Picks_the_icon_a_page_names(string html, string? url) => Assert.Equal(url, Icons.Best(html, Page)?.AbsoluteUri);
 }
+
+public class InboxTests
+{
+    [Theory]
+    [InlineData("{\"text\":\" hello \"}\n", "hello")] [InlineData("{\"text\":\"\"}", null)] [InlineData("{\"text\":5}", null)] [InlineData("[1]", null)] [InlineData("nonsense", null)] [InlineData("", null)] [InlineData(null, null)]
+    public void Reads_only_what_it_expects(string? line, string? text) => Assert.Equal(text, Inbox.Read(line));
+
+    [Fact] public void Refuses_far_too_much() => Assert.Null(Inbox.Read("{\"text\":\"" + new string('a', 100_001) + "\"}"));
+}

@@ -163,8 +163,10 @@ static class Live
         try
         {
             Thread.Sleep(3000); Say("  title: " + Native_Title(h));
-            var clock = Stopwatch.StartNew(); var here = f.LookAsync(h, 10000).Result; var first = clock.ElapsedMilliseconds; clock.Restart(); f.LookAsync(h).Wait(); Say($"  {name}: first look {first} ms, then {clock.ElapsedMilliseconds} ms");
-            Check(name + ": page", here.Places.Count > 0 && here.Places[0].Key.EndsWith("/oak-table?size=6"), here.ToString()); Check(name + ": title", here.Name == "Oak table", here.Name);
+            var clock = Stopwatch.StartNew(); var here = f.LookAsync(h, 10000).Result; for (var i = 0; i < 12 && ReferenceEquals(here, Here.Waking); i++) { Thread.Sleep(350); here = f.LookAsync(h, 10000).Result; } var first = clock.ElapsedMilliseconds; clock.Restart(); f.LookAsync(h).Wait(); Say($"  {name}: first look {first} ms, then {clock.ElapsedMilliseconds} ms");
+            if (here.Url is null) Tree(System.Windows.Automation.AutomationElement.FromHandle(h), 0); Check(name + ": page", here.Places.Count > 0 && here.Places[0].Key.EndsWith("/oak-table?size=6"), here.ToString()); Check(name + ": title", here.Name == "Oak table", here.Name);
+            Process.Start(new ProcessStartInfo(exe, $"-profile \"{profile}\" -new-tab {site.Url}flat") { UseShellExecute = false });
+            var tab = Find("Boathouse flat", 30); Thread.Sleep(1200); Check(name + ": follows the tab", f.LookAsync(tab).Result.Url?.EndsWith("/flat") == true, f.LookAsync(tab).Result.ToString());
         }
         finally { Close(h); Thread.Sleep(2500); }
         Process.Start(new ProcessStartInfo(exe, $"-no-remote -profile \"{profile}\" -private-window {site.Url}secret") { UseShellExecute = false });
@@ -172,6 +174,8 @@ static class Live
         try { Thread.Sleep(3000); Say("  title: " + Native_Title(hidden)); var seen = f.LookAsync(hidden, 10000).Result; Check(name + ": a private window is left alone", seen.Places.Count == 0, seen.ToString()); }
         finally { Close(hidden); }
     }
+
+    static void Tree(System.Windows.Automation.AutomationElement e, int deep) { for (var c = System.Windows.Automation.TreeWalker.ControlViewWalker.GetFirstChild(e); c is not null; c = System.Windows.Automation.TreeWalker.ControlViewWalker.GetNextSibling(c)) { var i = c.Current; var t = i.ControlType.ProgrammaticName[12..]; if (t == "Menu") continue; if (i.AutomationId.Contains("tab") || i.AutomationId.Contains("url") || i.AutomationId.Contains("priv") || t is "Document" or "Pane") Say($"  {new string(' ', deep * 2)}{t} #{i.AutomationId} .{i.ClassName} {(c.TryGetCurrentPattern(System.Windows.Automation.ValuePattern.Pattern, out var v) ? ((System.Windows.Automation.ValuePattern)v).Current.Value : "")}"); if (t != "Document" && deep < 9) Tree(c, deep + 1); } }
 
     static void Explorer(Finder f)
     {

@@ -57,7 +57,7 @@ public sealed class Finder
         if (app.Program.Length == 0) return app;
         var title = Native.TitleOf(window);
 
-        if (Browsers.Contains(app.Program)) return Browser(window, app, title);
+        if (Browsers.Contains(app.Program)) return Native.ClassOf(window).StartsWith("Mozilla", StringComparison.Ordinal) ? Gecko(window, app, title) : Browser(window, app, title);
         if (Titles.FileIn(app.Program, title) is { } file) return app with { File = file };
         if (app.Program.Equals("explorer", StringComparison.OrdinalIgnoreCase)) return Native.ClassOf(window) == "CabinetWClass" && Folder(window, title) is { } folder ? new Here(app.Program, app.ProgramPath, app.AppName, Folder: folder) : Here.Nowhere;
         return app;
@@ -78,7 +78,7 @@ public sealed class Finder
                     var top = AutomationElement.FromHandle(window);
                     bar = AddressBar(top, title, out var hidden);
                     if (hidden) return Here.Nowhere;
-                    if (bar is null) break;
+                    if (bar is null) return Here.Waking; // a browser can take a moment to start answering
                     lock (_bars) { if (_bars.Count > 60) _bars.Clear(); _bars[window] = bar; }
                 }
                 typing = bar.Current.HasKeyboardFocus;
@@ -98,6 +98,73 @@ public sealed class Finder
         var here = new Here(app.Program, app.ProgramPath, app.AppName, Url: url, Title: Titles.PageIn(title));
         lock (_bars) { if (_last.Count > 60) _last.Clear(); _last[window] = here; }
         return here;
+    }
+
+    /// <summary>
+    /// Firefox and its relatives. Zen can shorten what its address bar shows, so the page is asked for its address instead.
+    /// Only the page's own frame is touched, not what's in it.
+    /// </summary>
+    private Here Gecko(IntPtr window, Here app, string title)
+    {
+        AutomationElement? pages;
+        lock (_bars) _bars.TryGetValue(window, out pages);
+        for (var go = 0; go < 2; go++)
+        {
+            try
+            {
+                if (pages is null)
+                {
+                    var top = AutomationElement.FromHandle(window);
+                    if (Titles.IsPrivate(title, top.Current.Name)) return Here.Nowhere;
+                    pages = PagesOf(top, out var hidden);
+                    if (hidden) return Here.Nowhere;
+                    if (pages is null) return Here.Waking; // these browsers only start answering once they've been asked
+                    lock (_bars) { if (_bars.Count > 60) _bars.Clear(); _bars[window] = pages; }
+                }
+                var walk = TreeWalker.ControlViewWalker;
+                for (var tab = walk.GetFirstChild(pages); tab is not null; tab = walk.GetNextSibling(tab))
+                {
+                    if (!tab.Current.ClassName.Contains("deck-selected")) continue;
+                    // The first page in the tab. A bar above it, asking to save a password say, comes before it.
+                    var queue = new Queue<AutomationElement>();
+                    queue.Enqueue(tab);
+                    for (var seen = 0; queue.Count > 0 && seen < 80; seen++)
+                        for (var e = walk.GetFirstChild(queue.Dequeue()); e is not null; e = walk.GetNextSibling(e))
+                        {
+                            if (e.Current.ControlType != ControlType.Document) { queue.Enqueue(e); continue; }
+                            if (e.TryGetCurrentPattern(ValuePattern.Pattern, out var v) && Links.FromAddressBar(((ValuePattern)v).Current.Value) is { } url)
+                                return new Here(app.Program, app.ProgramPath, app.AppName, Url: url, Title: Titles.PageIn(title));
+                        }
+                }
+                return Here.Waking; // a page that's still loading, or one with no address
+            }
+            catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or System.Runtime.InteropServices.COMException)
+            {
+                pages = null;
+                lock (_bars) _bars.Remove(window);
+            }
+        }
+        return Here.Nowhere;
+    }
+
+    private static AutomationElement? PagesOf(AutomationElement top, out bool hidden)
+    {
+        hidden = false;
+        AutomationElement? found = null;
+        var queue = new Queue<AutomationElement>();
+        queue.Enqueue(top);
+        for (var seen = 0; queue.Count > 0 && seen < 400; seen++)
+        {
+            for (var e = TreeWalker.ControlViewWalker.GetFirstChild(queue.Dequeue()); e is not null; e = TreeWalker.ControlViewWalker.GetNextSibling(e))
+            {
+                var id = e.Current.AutomationId;
+                if (id.StartsWith("private-browsing", StringComparison.Ordinal)) { hidden = true; return null; } // the mask, whatever language the title is in
+                if (id == "tabbrowser-tabpanels") { found = e; continue; }
+                var type = e.Current.ControlType;
+                if (type != ControlType.Document && type != ControlType.Menu && type != ControlType.TabItem) queue.Enqueue(e);
+            }
+        }
+        return found;
     }
 
     /// <summary>Looks through the browser's own controls and never into the page, which can be huge and has text boxes of its own.</summary>

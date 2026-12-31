@@ -35,7 +35,7 @@ public static class Drops
         catch (Exception ex) { App.Log(ex); }
     }
 
-    private static void Source(Note n, Here here, string? page = null)
+    public static void Source(Note n, Here here, string? page = null)
     {
         n.Source = page ?? here.Url ?? here.Folder ?? (here.Program.Length > 0 && here.Places.Count > 0 ? here.ProgramPath : null);
         n.SourceName = page is not null && here.Url is not null && Links.KeyOf(page) != Links.KeyOf(here.Url) ? Links.HostOf(page) : n.Source is null ? null : here.Name;

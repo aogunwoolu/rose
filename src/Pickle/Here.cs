@@ -18,6 +18,8 @@ public sealed record Here(string Program, string ProgramPath, string AppName, st
 {
     public const string Everywhere = "all";
     public static readonly Here Nowhere = new("", "", "");
+    /// <summary>Nothing to say yet, but worth asking again in a moment.</summary>
+    public static readonly Here Waking = new("", "", "");
 
     public IReadOnlyList<Place> Places { get; } = Work(Program, AppName, Url, File, Folder, Title).ToList();
     public string Name => Places.Count > 0 ? Places[0].Name : "Everywhere";
@@ -125,7 +127,7 @@ public static class Titles
     /// <summary>A page's title without the browser's name and tab count at the end.</summary>
     public static string PageIn(string title)
     {
-        var t = Regex.Replace(title, @"\s+[-–—]\s+(Google Chrome|Chromium|Mozilla Firefox|Firefox|Zen Browser|Zen|LibreWolf|Waterfox|Floorp|Brave|Vivaldi|Opera|(\S.*\s[-–—]\s)?Microsoft\W+Edge)$", "");
+        var t = Regex.Replace(title, @"\s+[-–—]\s+(Google Chrome|Chromium|Mozilla Firefox|Firefox|Zen Browser|Little Zen|Zen|LibreWolf|Waterfox|Floorp|Brave|Vivaldi|Opera|(\S.*\s[-–—]\s)?Microsoft\W+Edge)$", "");
         return Regex.Replace(t, @"\s+and \d+ more pages?$", "").Trim('​', ' ');
     }
 

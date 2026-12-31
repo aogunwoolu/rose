@@ -76,6 +76,7 @@ public sealed class Bead : Window
     /// <summary>Puts the bead on the edge of the screen being used, or away if something fills it.</summary>
     public void Place()
     {
+        if (_app.Quitting) return;
         if (!_app.Settings.ShowBead || _app.Panel?.IsOpen == true || Native.FillsScreen(_app.Window)) { Hide(); return; }
         var h = new WindowInteropHelper(this).EnsureHandle();
         var (_, work, scale) = Native.ScreenOf(_app.Window);

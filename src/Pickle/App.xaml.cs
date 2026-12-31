@@ -92,6 +92,7 @@ public partial class App : Application
         Panel = new Panel();
         Icons.Arrived += () => Dispatcher.BeginInvoke(Refresh);
         RegisterShortcut();
+        _inbox = new Inbox(Names, Settings.IsTest, TakeIn);
 
         _onWindow = (_, _, hwnd, obj, child, _, _) =>
         {
@@ -146,7 +147,11 @@ public partial class App : Application
     /// Makes sure the place is up to date before anything is written there. Straight after switching windows it may not be yet,
     /// and the note would end up in the app that was just left.
     /// </summary>
-    public async Task Settle() { if (_looking > 0 || _look.IsEnabled || Native.GetForegroundWindow() != Window) { _look.Stop(); await LookNow(); } }
+    public async Task Settle()
+    {
+        if (_looking > 0 || _look.IsEnabled || Native.GetForegroundWindow() != Window) { _look.Stop(); await LookNow(); }
+        for (var i = 0; i < 8 && ReferenceEquals(_answer, Here.Waking); i++) { await Task.Delay(300); await LookNow(); }
+    }
 
     public async void NewHere() { await Settle(); Panel.Open(New()); }
     public async void OpenHere() { if (!Panel.IsOpen) await Settle(); Panel.Open(null); }
@@ -159,6 +164,19 @@ public partial class App : Application
 
     private int _looking;
     private long _looked;
+    private int _waking;
+    private Here _answer = Here.Nowhere;
+    public bool Quitting { get; private set; }
+    private Inbox? _inbox;
+
+    /// <summary>Text sent by Kimchi. It's put where the person is, without opening anything: they're in the middle of something else.</summary>
+    private async Task<bool> TakeIn(string text) => await (await Dispatcher.InvokeAsync(async () =>
+    {
+        await Settle();
+        var n = New(x => { x.Quote = text; Drops.Source(x, Here); });
+        Refresh();
+        return n.Path is not null;
+    }));
 
     private async Task Look()
     {
@@ -169,6 +187,10 @@ public partial class App : Application
         if (w == IntPtr.Zero || pid == Environment.ProcessId || Native.ClassOf(w) is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "NotifyIconOverflowWindow" or "XamlExplorerHostIslandWindow" or "ForegroundStaging" or "Windows.UI.Core.CoreWindow" or "MultitaskingViewFrame") return;
         var here = await _finder.LookAsync(w);
         if (turn != _turn) return;
+        _answer = here;
+        if (w != Window) _waking = 0;
+        if (ReferenceEquals(here, Here.Waking) && ++_waking <= 6) { _look.Stop(); _look.Interval = TimeSpan.FromMilliseconds(350 * _waking); _look.Start(); if (w == Window) return; }
+        else if (!ReferenceEquals(here, Here.Waking)) _waking = 0;
         var moved = !here.Places.SequenceEqual(Here.Places);
         if (moved)
         {
@@ -295,10 +317,11 @@ public partial class App : Application
         _flyout.Show();
     }
 
-    public void Quit() => Shutdown();
+    public void Quit() { Panel?.SaveNow(); Quitting = true; Shutdown(); }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _inbox?.Dispose();
         Panel?.SaveNow();
         foreach (var h in _hooks) Native.UnhookWinEvent(h);
         if (_messages is not null) SuspendShortcut();
